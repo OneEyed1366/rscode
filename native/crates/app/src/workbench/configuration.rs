@@ -249,6 +249,9 @@ impl Workbench {
         if ["window.glass.opacity", "window.glass.blur", "window.vibrancy"].iter().any(|key| affects(change, key)) {
             self.customize_theme(cx);
         }
+        if affects(change, "workbench.floatingOverlays") {
+            cx.notify();
+        }
         if affects(change, crate::languages::PREFER_TREE_SITTER) {
             self.refresh_tokenizations(cx);
         }

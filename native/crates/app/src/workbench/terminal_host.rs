@@ -310,6 +310,11 @@ impl Workbench {
             return;
         }
         self.terminal_view.set_active(id);
+        if self.defer_floating_panel_reveal(super::layout::Part::Panel, !preserve_focus) {
+            self.sync_terminals_to_host();
+            cx.notify();
+            return;
+        }
         let had_focus = window.focused(cx);
         self.show_terminal_tab(window, cx);
         if preserve_focus && let Some(focus) = had_focus {

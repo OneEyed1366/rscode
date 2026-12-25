@@ -169,6 +169,7 @@ mod notebooks;
 pub(crate) use notebooks::notebook_cells;
 pub(crate) use backup_tracker::{backup_folders_in_use, empty_window_backup_folder};
 mod notifications_view;
+mod floating_overlays;
 mod panel;
 mod part_grid;
 mod part_view;
@@ -660,6 +661,7 @@ pub struct Workbench {
     /// The terminal Edit Tab... Appearance editor modal (`workbench/browser/appearanceCustomization`).
     pub(super) appearance_editor: appearance_customization::AppearanceEditor,
     part_grid: part_grid::PartGrid,
+    floating_overlays: floating_overlays::FloatingOverlays,
     part_views: HashMap<part_view::CachedPart, gpui::Entity<part_view::PartView>>,
     /// What each part last drew of the active editor (`part_view::notify_active_editor_parts`).
     parts_drawn: HashMap<part_view::CachedPart, part_view::EditorChrome>,
@@ -819,6 +821,7 @@ impl Render for Workbench {
             .child(self.middle_section(viewport, window, cx))
             .children(status_bar);
         self.cancel_hidden_panel_selection();
+        let floating_overlay = self.floating_overlay_widget(viewport, cx);
         let modal_editor = self.modal_group_widget(window, cx);
         let profile_icon_picker = self.profile_icon_picker(window, cx);
         // The overlays show in the active window of the workbench, this one unless an editor window is.
@@ -852,6 +855,7 @@ impl Render for Workbench {
                 root.on_mouse_move(cx.listener(|workbench, event, window, cx| workbench.drag_debug_toolbar(event, window, cx)))
                     .on_mouse_up(gpui::MouseButton::Left, cx.listener(|workbench, _, _, _| workbench.end_debug_toolbar_drag()))
             })
+            .children(floating_overlay.map(webview_panels::over_webviews))
             .children(modal_editor)
             .children(profile_icon_picker)
             // The quick input lives in the workbench container, inside the window border as the grid.
@@ -1109,6 +1113,7 @@ impl Workbench {
             icon_select: Default::default(),
             appearance_editor: Default::default(),
             part_grid: part_grid::PartGrid::default(),
+            floating_overlays: floating_overlays::FloatingOverlays::default(),
             part_views: HashMap::new(),
             parts_drawn: HashMap::new(),
             root_ping: cx.new(|_| ()),

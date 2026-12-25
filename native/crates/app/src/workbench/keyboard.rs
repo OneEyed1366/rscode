@@ -404,6 +404,10 @@ impl Workbench {
         if self.finish_dispatch(resolution, chord, in_chord_mode, window, cx) {
             return;
         }
+        if keystroke.key == "escape" && self.dismiss_floating_overlay_on_escape(cx) {
+            cx.stop_propagation();
+            return;
+        }
         // menubar.ts's window keydown listener: Alt+mnemonic opens its menu unless a keybinding took the key.
         if self.menubar_mnemonic_key(keystroke, window, cx) {
             cx.stop_propagation();

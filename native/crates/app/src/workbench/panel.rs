@@ -710,6 +710,9 @@ impl Workbench {
     }
 
     fn pane_composite_card(&self, part: Part, background: &str) -> Div {
+        if self.floating_overlays_enabled() && Self::is_floating_overlay_part(part) {
+            return div().flex_1().min_w_0().flex().flex_col().overflow_hidden().bg(gpui::transparent_black());
+        }
         let card = div().flex_1().min_w_0().flex().flex_col().overflow_hidden().border_1().bg(self.color(background));
         if !self.compact_density() {
             return card.rounded(px(8.)).border_color(self.color(if part == Part::Panel { "surface.border" } else { self.theme.side_bar_card_border() }));

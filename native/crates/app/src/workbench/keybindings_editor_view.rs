@@ -1006,6 +1006,7 @@ impl Workbench {
             };
             Some((order, title, action.debug_selector(move || format!("modal-editor-action-{command}"))))
         }).collect();
+        let floating_glass = self.floating_overlays_enabled();
         let modal = div()
             .id("modal-editor")
             .debug_selector(|| "modal-editor".into())
@@ -1018,14 +1019,25 @@ impl Workbench {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(px(8.))
+            .rounded(px(if floating_glass { 12. } else { 8. }))
             .border_1()
             // editorBorder.css: `.floating-panels .part.editor`, the modal part too, takes editor.border over
             // modalEditorPart.css's editorWidget.border; compact density makes it transparent.
-            .border_color(if self.compact_density() { transparent() } else { self.color("editor.border") })
-            .bg(self.color("editor.background"))
+            .border_color(if floating_glass {
+                self.floating_overlay_border()
+            } else if self.compact_density() {
+                transparent()
+            } else {
+                self.color("editor.border")
+            })
+            .when(!floating_glass, |modal| modal.bg(self.color("editor.background")))
+            .when(floating_glass, |modal| modal.child(self.floating_glass_surface(11.)))
             // --vscode-shadow-xl blurs 20px; GPUI's blur_radius is the sigma, half the CSS blur.
-            .shadow(vec![BoxShadow { color: rgba(0x00000026).into(), offset: point(px(0.), px(0.)), blur_radius: px(10.), spread_radius: px(0.), inset: false }])
+            .shadow(if floating_glass {
+                Self::floating_overlay_shadow()
+            } else {
+                vec![BoxShadow { color: rgba(0x00000026).into(), offset: point(px(0.), px(0.)), blur_radius: px(10.), spread_radius: px(0.), inset: false }]
+            })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(self.modal_header(header, context, diff_actions, cx))
             .child(editor);

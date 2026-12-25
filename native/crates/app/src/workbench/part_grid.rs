@@ -142,6 +142,9 @@ impl Workbench {
         if part == Part::ActivityBar {
             return !self.zen_mode_hides_activity_bar() && self.setting("workbench.activityBar.location").as_str().is_none_or(|location| location == "default");
         }
+        if self.floating_overlays_enabled() && Self::is_floating_overlay_part(part) {
+            return self.floating_overlays.active == Some(part);
+        }
         match &self.part_grid.grid {
             Some(grid) => grid.is_visible(part),
             None => !self.stored_part_hidden(part),
@@ -188,6 +191,24 @@ impl Workbench {
     /// never hide together (`setEditorHidden`) unless the secondary side bar is maximized. Showing another part, or
     /// hiding the secondary side bar, leaves its maximized state first; done when that already showed or hid the part.
     pub(super) fn set_part_hidden(&mut self, part: Part, hidden: bool, cx: &mut Context<Self>) {
+        if self.floating_overlays_enabled() && Self::is_floating_overlay_part(part) {
+            let was_hidden = self.floating_overlays.active != Some(part);
+            if hidden {
+                if self.floating_overlays.active == Some(part) {
+                    self.floating_overlays.active = None;
+                    if !was_hidden {
+                        self.focus_editor_after_update(cx);
+                    }
+                }
+            } else {
+                self.floating_overlays.active = Some(part);
+                if part == Part::SideBar {
+                    self.layout_floating_sidebar_panes(cx);
+                }
+            }
+            cx.notify();
+            return;
+        }
         let leaves_maximized = match part {
             Part::AuxiliaryBar => hidden,
             Part::ActivityBar => false,
@@ -243,17 +264,34 @@ impl Workbench {
 
     /// `isPanelMaximized`: the editor hidden while the panel is centered or on a side, the secondary side bar not maximized.
     pub(super) fn is_panel_maximized(&self) -> bool {
+        if self.floating_overlays_enabled() {
+            return self.floating_overlays.panel_maximized;
+        }
         let arrangement = self.arrangement();
         (arrangement.alignment == Alignment::Center || !arrangement.panel.is_horizontal()) && !self.is_part_visible(Part::Editor) && !self.is_auxiliary_bar_maximized()
     }
 
     pub(super) fn is_auxiliary_bar_maximized(&self) -> bool {
+        if self.floating_overlays_enabled() {
+            return self.floating_overlays.auxiliary_maximized;
+        }
         self.workspace_storage.lock().unwrap().get(AUXILIARY_BAR_WAS_LAST_MAXIMIZED_KEY) == Some("true")
     }
 
     /// `setAuxiliaryBarMaximized`: the side bar, the panel and the editor hide around the shown secondary side bar,
     /// and come back as they were with the bar at its earlier width. False when the state was already `maximized`.
     pub(super) fn set_auxiliary_bar_maximized(&mut self, maximized: bool, cx: &mut Context<Self>) -> bool {
+        if self.floating_overlays_enabled() {
+            if maximized == self.floating_overlays.auxiliary_maximized {
+                return false;
+            }
+            if maximized && self.floating_overlays.active != Some(Part::AuxiliaryBar) {
+                self.floating_overlays.active = Some(Part::AuxiliaryBar);
+            }
+            self.floating_overlays.auxiliary_maximized = maximized;
+            cx.notify();
+            return true;
+        }
         if maximized == self.is_auxiliary_bar_maximized() {
             return false;
         }
@@ -306,6 +344,11 @@ impl Workbench {
 
     /// `toggleMaximizedPanel`: hides the editor, keeping the panel's size to come back at.
     pub(super) fn toggle_maximized_panel(&mut self, cx: &mut Context<Self>) {
+        if self.floating_overlays_enabled() {
+            self.floating_overlays.panel_maximized = !self.floating_overlays.panel_maximized;
+            cx.notify();
+            return;
+        }
         let Some(grid) = self.part_grid.grid.as_ref() else { return };
         let horizontal = grid.arrangement().panel.is_horizontal();
         let panel_size = grid.is_visible(Part::Panel).then(|| grid.size(Part::Panel));
@@ -553,9 +596,16 @@ impl Workbench {
             self.rearrange_parts(arrangement, panel_size);
         }
         let activity_bar_visible = self.is_part_visible(Part::ActivityBar);
+        let floating_overlays = self.floating_overlays_enabled();
         let compact = self.compact_density();
         let grid = self.part_grid.grid.as_mut().expect("laid out above");
         grid.set_compact(compact);
+        if floating_overlays {
+            grid.set_visible(Part::SideBar, false);
+            grid.set_visible(Part::Panel, false);
+            grid.set_visible(Part::AuxiliaryBar, false);
+            grid.set_visible(Part::Editor, true);
+        }
         grid.layout(width, height);
         grid.set_surroundings(Surroundings { above, below: status_bar_height, edge_snapping: crate::full_screen::is_full_screen(window) });
         grid.set_visible(Part::ActivityBar, activity_bar_visible);
@@ -563,7 +613,7 @@ impl Workbench {
         let parts = grid.bounds();
         let sashes = grid.sashes();
         let dragging = grid.dragged_sash().is_some();
-        if self.is_part_visible(Part::SideBar) {
+        if !floating_overlays && self.is_part_visible(Part::SideBar) {
             let bottom_gap = if compact { 0. } else { super::layout::CARD_MARGIN };
             self.layout_view_panes(parts.iter().find(|(part, _)| *part == Part::SideBar).map_or(height, |(_, [_, _, _, h])| *h) - bottom_gap, cx);
         }

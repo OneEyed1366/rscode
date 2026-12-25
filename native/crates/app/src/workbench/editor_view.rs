@@ -1841,6 +1841,7 @@ impl Workbench {
             }
         });
         let text_focus = cx.on_focus(&focus, window, move |workbench, window, cx| {
+            workbench.dismiss_floating_overlay_on_editor_focus(cx);
             workbench.empty_editor_hint_text_focused(window, cx);
             let Some(editor) = workbench.editors.active_mut() else { return };
             // A picked command runs before GPUI reports the restored focus; upstream's delayed query, started on

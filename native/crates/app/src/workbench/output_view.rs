@@ -156,7 +156,9 @@ impl Workbench {
         });
         self.filter_output(id);
         self.reveal_output_end();
-        self.open_panel_view(OUTPUT_VIEW_ID, cx);
+        if !self.defer_floating_panel_reveal(super::layout::Part::Panel, !preserve_focus) {
+            self.open_panel_view(OUTPUT_VIEW_ID, cx);
+        }
         match preserve_focus {
             true => self.editors_changed(cx),
             false => self.focus_group(PANEL_GROUP, window, cx),

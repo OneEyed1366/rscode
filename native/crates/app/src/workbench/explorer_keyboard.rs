@@ -210,9 +210,13 @@ impl Workbench {
 
     /// `open_file` of an Explorer item: one under a root of another scheme opens by its URI, through its provider.
     pub(super) fn open_explorer_file(&mut self, path: PathBuf, pinned: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(resource) = self.folder.as_ref().and_then(|tree| tree.provider_resource(&path)) else { return self.open_file(path, pinned, window, cx) };
-        let uri = json!({ "$mid": 1, "scheme": resource.scheme, "authority": resource.authority, "path": resource.path });
-        drop(self.open_with_resolver(&uri, None, json!({ "pinned": pinned, "preserveFocus": !pinned }), window, cx));
+        if let Some(resource) = self.folder.as_ref().and_then(|tree| tree.provider_resource(&path)) {
+            let uri = json!({ "$mid": 1, "scheme": resource.scheme, "authority": resource.authority, "path": resource.path });
+            drop(self.open_with_resolver(&uri, None, json!({ "pinned": pinned, "preserveFocus": !pinned }), window, cx));
+        } else {
+            self.open_file(path, pinned, window, cx);
+        }
+        self.dismiss_floating_sidebar_after_open(cx);
     }
 
     /// listCommands.ts `list.showHover`: the focused row's path hover, placed by the row as it is drawn.
