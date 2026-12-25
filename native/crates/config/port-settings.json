@@ -71,5 +71,13 @@
     "markdownDescription": "RSCode: KWin's **Blur strength** (System Settings → Desktop Effects → Blur, `1` to `15`) while a glass theme is active. Lower is less blur; `0` leaves the desktop's setting alone. The desktop's own value comes back when the override ends. KDE Plasma only.",
     "section": { "id": "window", "title": "Window", "order": 8 },
     "restricted": false
+  },
+  "window.vibrancy": {
+    "type": "boolean",
+    "default": false,
+    "scope": 4,
+    "markdownDescription": "RSCode: enables behind-window blur (macOS under-window vibrancy) and translucent workbench surfaces for all non-high-contrast themes.",
+    "section": { "id": "window", "title": "Window", "order": 8 },
+    "restricted": false
   }
 }

@@ -565,8 +565,10 @@ impl Workbench {
         let semantic_colors = value("editor.semanticTokenColorCustomizations");
         // `window.glass.opacity`: the percent of a glass theme's own alpha kept, 100 leaves the theme's colors as they are.
         let glass_opacity = value("window.glass.opacity").as_f64().map_or(1., |percent| (percent / 100.).clamp(0.05, 1.) as f32);
+        let vibrancy = value("window.vibrancy").as_bool().unwrap_or(false);
         drop(settings);
         self.theme.set_glass_opacity(glass_opacity);
+        self.theme.set_vibrancy(vibrancy);
         self.theme.set_customizations(&colors, &token_colors);
         self.theme.set_semantic_customizations(&token_colors, &semantic_colors);
         for editor in self.editors.all_editors() {

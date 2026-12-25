@@ -59,6 +59,8 @@ pub struct Theme {
     extension_colors: Arc<ExtensionColors>,
     /// `window.glass.opacity`: the share of the theme's own alpha a glass theme paints; 1 keeps the theme's colors.
     glass_opacity: f32,
+    /// `window.vibrancy`: behind-window blur and translucent surfaces
+    vibrancy: bool,
     /// Whether the theme asks for a glass window (`glass`): resolved once when the theme loads and again when
     /// `set_customizations` applies the settings, so `color`, `flattened` and `on_workbench` do not resolve it per call.
     glass_window: bool,
@@ -160,6 +162,7 @@ impl ColorThemeEntry {
             semantic_highlighting: file_semantic_highlighting,
             extension_colors: self.extension_colors.clone(),
             glass_opacity: 1.,
+            vibrancy: false,
             glass_window: false,
         };
         theme.glass_window = theme.glass_for(&theme.custom_colors);
@@ -372,12 +375,37 @@ fn painted_alpha(alpha: f32) -> f32 {
     ((alpha * 100.).round() / 100. * 255.).round() / 255.
 }
 
+fn vibrancy_surface_alpha(key: &str) -> Option<f32> {
+    match key {
+        "editorGutter.background" | "editorGroup.emptyBackground" | "breadcrumb.background" => Some(0.),
+        "editor.background" => Some(0.72),
+        "modernUI.shellBackground" => Some(0.68),
+        "modernUI.inactiveShellBackground" => Some(0.60),
+        "surface.background" => Some(0.60),
+        "titleBar.activeBackground" => Some(0.70),
+        "titleBar.inactiveBackground" => Some(0.60),
+        "statusBar.background" | "statusBar.noFolderBackground" => Some(0.65),
+        "statusBar.inactiveBackground" => Some(0.50),
+        "activityBar.background" | "sideBar.background" | "panel.background" | "terminal.background" => Some(0.60),
+        "editorGroupHeader.tabsBackground" | "tab.inactiveBackground" => Some(0.55),
+        _ => None,
+    }
+}
+
 impl Theme {
     /// The theme's color, else the registry default; `None` where upstream resolves to no color.
     /// The alpha has two decimals, as `Color.toString` writes it into the workbench's `--vscode-*` variables, and
     /// then 8 bits, as Blink paints it.
     pub fn color(&self, key: &str) -> Option<Rgba> {
-        let color = self.resolve(key)?;
+        let mut color = self.resolve(key)?;
+        if self.vibrancy
+            && !self.kind.is_high_contrast()
+            && color.a >= 1.
+            && !self.custom_colors.contains_key(key)
+            && let Some(alpha) = vibrancy_surface_alpha(key)
+        {
+            color.a = alpha;
+        }
         // `window.glass.opacity` scales what a glass theme leaves to the desktop; an opaque color is the theme's own.
         let opacity = if color.a < 1. && self.glass() { self.glass_opacity } else { 1. };
         Some(Rgba { a: painted_alpha(color.a * opacity), ..color })
@@ -402,6 +430,9 @@ impl Theme {
     /// `glass()` for a set of `custom_colors`: `defines` and `resolve` of `modernUI.shellBackground`, decided on the
     /// alpha `color()` paints (`painted_alpha`).
     fn glass_for(&self, custom_colors: &HashMap<String, Option<Rgba>>) -> bool {
+        if self.vibrancy && !self.kind.is_high_contrast() {
+            return true;
+        }
         const SHELL: &str = "modernUI.shellBackground";
         let defined = match custom_colors.get(SHELL) {
             Some(color) => color.is_some(),
@@ -424,6 +455,12 @@ impl Theme {
     /// `window.glass.opacity`: scales the alpha of every color a glass theme paints, 1 keeps the theme's own alphas.
     pub fn set_glass_opacity(&mut self, opacity: f32) {
         self.glass_opacity = opacity;
+    }
+
+    /// `window.vibrancy`: behind-window blur and translucent surfaces
+    pub fn set_vibrancy(&mut self, enabled: bool) {
+        self.vibrancy = enabled;
+        self.glass_window = self.glass_for(&self.custom_colors);
     }
 
     /// `make_opaque(color, background)` composites a translucent color the way the CSS would; a glass theme keeps the
@@ -2088,6 +2125,25 @@ mod tests {
         assert_eq!(hex(theme.flattened(tabs, editor)), "#12161e59", "glass keeps the tab strip's alpha");
         theme.set_customizations(&json!({}), &json!({}));
         assert!(!theme.glass(), "without the customization the theme is opaque again");
+    }
+
+    #[test]
+    fn vibrancy_enables_glass_and_translucent_surfaces_for_opaque_themes() {
+        let mut theme = builtin_theme("Dark 2026");
+        assert!(!theme.glass());
+        theme.set_vibrancy(true);
+        assert!(theme.glass());
+        assert_eq!(theme.window_background(), WindowBackgroundAppearance::Blurred);
+        assert!(theme.color("editor.background").unwrap().a < 1.);
+        assert_eq!(theme.color("editorGutter.background").unwrap().a, 0.);
+        theme.set_customizations(&json!({ "editor.background": "#101010" }), &json!({}));
+        assert_eq!(hex(theme.color("editor.background").unwrap()), "#101010ff");
+        theme.set_vibrancy(false);
+        assert!(!theme.glass());
+
+        let mut hc = builtin_theme("Default High Contrast");
+        hc.set_vibrancy(true);
+        assert!(!hc.glass());
     }
 
     /// `glass_for` decides on the alpha `color` paints: `#112233FE` rounds to 1.00 at two decimals, so the shell

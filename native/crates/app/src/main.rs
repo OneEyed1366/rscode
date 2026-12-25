@@ -1137,11 +1137,21 @@ fn save_screenshot(_window: &Window, _path: &std::path::Path) -> anyhow::Result<
 fn settings_theme(extensions: &[ScannedExtension], settings: &Settings, cx: &App) -> anyhow::Result<theme::Theme> {
     let key = workbench::themes::color_theme_setting_id(settings, workbench::themes::host_color_scheme(cx));
     let id = settings.get_value(Some(key), &Overrides::default());
-    if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, id).ok()) {
-        return Ok(theme);
+    let mut theme = if let Some(theme) = id.as_ref().and_then(|id| id.as_str()).and_then(|id| load_theme(extensions, id).ok()) {
+        theme
+    } else {
+        let default = &settings.registry.property(key).expect("the color theme settings are registered").default;
+        load_theme(extensions, default.as_str().expect("the default theme is a settings id"))?
+    };
+    let vibrancy = settings
+        .get_value(Some("window.vibrancy"), &Overrides::default())
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    theme.set_vibrancy(vibrancy);
+    if let Some(percent) = settings.get_value(Some("window.glass.opacity"), &Overrides::default()).and_then(|value| value.as_f64()) {
+        theme.set_glass_opacity((percent / 100.).clamp(0.05, 1.) as f32);
     }
-    let default = &settings.registry.property(key).expect("the color theme settings are registered").default;
-    load_theme(extensions, default.as_str().expect("the default theme is a settings id"))
+    Ok(theme)
 }
 
 /// workbenchThemeService.ts `initializeFileIconTheme`: `null` is the built-in "no icons" theme, an unknown id the default.
