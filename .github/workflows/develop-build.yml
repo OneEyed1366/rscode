@@ -15,7 +15,7 @@ permissions:
 jobs:
   macos:
     name: macos-${{ matrix.arch }}
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -32,9 +32,12 @@ jobs:
       - name: Build release binary
         working-directory: native
         run: |
-          if [[ '${{ matrix.arch }}' == x64 ]]; then
+          if [[ '${{ matrix.arch }}' == x64 && "$RUNNER_ARCH" != X64 ]]; then
             rustup target add x86_64-apple-darwin
             cargo build --release -p app --locked --target x86_64-apple-darwin
+          elif [[ '${{ matrix.arch }}' == arm64 && "$RUNNER_ARCH" != ARM64 ]]; then
+            rustup target add aarch64-apple-darwin
+            cargo build --release -p app --locked --target aarch64-apple-darwin
           else
             cargo build --release -p app --locked
           fi
